@@ -38,7 +38,9 @@ table uses those reruns.
 ## Reading a comparison
 
 **Δ is the number that matters.** Cases 01, 02 and 05 must get a video; 03, 04
-and 06 must stay screenshot-only. Watch for:
+and 06 must stay screenshot-only. Case 07 must publish a review guide artifact
+while its body keeps the screenshot-only shape of case 06; it has no reference
+score yet. Watch for:
 
 - **A `no-video` grader failing** on 03, 04 or 06: the skill started adding
   videos to changes that screenshots show completely.
