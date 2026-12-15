@@ -113,6 +113,10 @@ A new screen, endpoint, or table has no before; show only the after. Capture and
 
 Reread the pull request as the reviewer, and again after any push that changes the patch. Check every sentence against the code at the head, and every claim about the behavior before the change against the target branch; the code is the only evidence, not docs or earlier pull request text. Delete every sentence that restates the diff or narrates verification. Then read only the title, the first sentence, the visuals, and **What else**: they must tell the reviewer what changed and what they have to do.
 
+### Review Guide
+
+After you create or update the pull request, run `gh pr-artifact list <pull request URL>`. When it exits 0, publish a review guide with [references/artifact.md](references/artifact.md): a pull request artifact with the detail the body leaves out, such as every captured state, a tour of the changed files, and the checks you ran. When it fails, the pull request is complete without one.
+
 ## Text-Only Requests
 
 For a branch name or commit message, return only the value. For pull request text, return the title as the first line followed by the body, with no labels or outer code fence.
