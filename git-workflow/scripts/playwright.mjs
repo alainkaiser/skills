@@ -1,5 +1,3 @@
-// Shared by screenshot.mjs and record-video.mjs: finds playwright-cli, opens a browser in a
-// private session, runs Playwright code in it, and stops with exit code 3 when a tool is missing.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,8 +22,11 @@ export function parseViewport(usage, value) {
   return { width: Number(match[1]), height: Number(match[2]) };
 }
 
-// A first request makes dev servers compile the page now, not while the browser waits on it.
 export async function warmUp(urls) {
+  if (process.platform === "darwin" && process.env.CODEX_SANDBOX === "seatbelt") {
+    console.error("macOS can abort browser startup in the Codex sandbox. Run the capture with approved browser access outside the sandbox.");
+    process.exit(1);
+  }
   for (const url of urls) {
     try {
       await fetch(url, { signal: AbortSignal.timeout(180000) });
@@ -44,7 +45,7 @@ function resolveCli() {
   const probe = spawnSync("playwright-cli", ["--version"], { encoding: "utf8", shell: windows });
   const found = (/(\d+)\.(\d+)\.(\d+)/.exec(probe.stdout ?? "") ?? []).slice(1).map(Number);
   const current = probe.status === 0 && found.length === 3 && (found[0] - minimum[0] || found[1] - minimum[1] || found[2] - minimum[2]) >= 0;
-  return current ? ["playwright-cli", []] : ["npx", ["--yes", "@playwright/cli@0.1"]];
+  return current ? ["playwright-cli", []] : ["npx", ["--yes", "@playwright/cli@0.1.25"]];
 }
 
 export function openSession({ browser, installBrowser }) {
@@ -63,7 +64,7 @@ export function openSession({ browser, installBrowser }) {
 
   const open = () => {
     if (browser === "chrome") {
-      const chrome = run("open");
+      const chrome = run("open", "--browser=chrome");
       if (chrome.status === 0) return;
       if (!/is not found/.test(output(chrome))) return fail(chrome, "Could not open Google Chrome.");
       run("close");
@@ -93,7 +94,6 @@ After a yes, run this command again with --install-browser.`);
     process.exit(1);
   }
 
-  // Runs `async page => { ... }` source in the browser; returns false after printing the error.
   const runCode = (code) => {
     const file = join(work, "code.js");
     writeFileSync(file, code);
@@ -109,7 +109,7 @@ After a yes, run this command again with --install-browser.`);
   return { runCode, close };
 }
 
-export const browserOption = { type: "string", default: "chrome" };
+export const browserOption = { type: "string", default: "chromium" };
 export const browserUsage = "[--browser chrome|chromium] [--install-browser]";
 export function checkBrowser(usage, value) {
   if (value !== "chrome" && value !== "chromium") usageError(usage, "--browser must be chrome or chromium.");
