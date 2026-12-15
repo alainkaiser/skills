@@ -1,74 +1,74 @@
-# Capture and Attach Visuals
+# Capture and attach visuals
 
-Screenshots and videos for a pull request's visuals. Capture the before state on the target branch and the after state on the head branch, with the same viewport, data, and journey.
+Capture the target branch before and the head branch after. Match viewport, data, theme, and starting state. Use test accounts and synthetic data. Check every file for sensitive content before attaching it.
 
-Run the target branch from a worktree beside the repository, so the working tree stays untouched: `git fetch origin`, then `git worktree add ../<repo>-before origin/<target branch>`. Install its dependencies and start it the way the repository's docs say. Remove it afterwards with `git worktree remove ../<repo>-before`.
-
-Save every file in a temporary directory outside the repository, so nothing lands in the diff, and run the capture commands from there.
+Run the target in a separate worktree or use an existing preview. Follow the repository's setup and cleanup instructions. Run captures in a temporary directory outside the checkout. Replace `<skill folder>` with the directory containing this skill's `SKILL.md`.
 
 ## Tools
 
-`scripts/screenshot.mjs` and `scripts/record-video.mjs` sit in the skill folder: the folder that holds the `SKILL.md` the agent app loaded for this skill, whether a skills directory or a plugin cache. Node 20 or newer is all they need up front:
+Use the Playwright scripts by default. They need Node 20 or newer. They use `playwright-cli` 0.1.22 or newer on PATH, otherwise `npx` runs `@playwright/cli@0.1.25`. No project install is needed.
 
-- They run `playwright-cli`, or fetch `@playwright/cli` through `npx` on first use, a download of about 19 MB.
-- They capture with the installed Google Chrome, or with Playwright's Chrome for Testing when Chrome is missing. When neither is there, they exit with code 3 and print what to download: Chrome for Testing, about 200 MB, into the user's Playwright cache. Show the user that message and ask; after a yes, run the same command again with `--install-browser`.
-
-When a visual cannot be made, open the pull request with the ones you have. Without Node, or when the user declines the download, those are the visuals that need no tools, such as tables, Mermaid diagrams, and snippets. When a recording still fails after you fix the journey or setup, take before and after screenshots of the states it would show. Name each missing visual and the reason in your reply, so the user can make it or ask you to try again.
+- Both scripts use Playwright's headless Chrome for Testing in a private session. On macOS, the Codex sandbox can abort browser startup and trigger a crash dialog. Run captures with approved browser access outside that sandbox. The scripts stop before launch inside it.
+- If the browser is missing, exit code 3 explains the download. Get approval before rerunning with `--install-browser`. Use `--browser chrome` only when the user wants the installed Google Chrome.
+- If the user requests Ego or an authorized signed-in session is needed, run `ego-browser skill` and follow its local guide. Use a task tab and `page.screenshot({ path: absolutePath })`. For video, use an available Ego recording workflow only if it can match the journey and pacing below. Ego has its own API. The scripts here take Playwright journeys.
+- If recording still fails, capture the key states as screenshots. Include the visuals you can make and report any gap and its cause to the user.
 
 ## Screenshots
 
-Take one screenshot per run, with the same viewport for each before and after pair. Name files by state, screen, and width:
+Use screenshots alone for static changes, even if reaching the state takes several clicks. In a comparison table the reviewer gets about half the PR width per image.
 
 ```bash
-node "<skill folder>/scripts/screenshot.mjs" --url http://localhost:3000/dashboard --viewport 375x812 --out after-dashboard-375.png
+node "<skill folder>/scripts/screenshot.mjs" --url http://localhost:3000/settings \
+  --viewport 375x812 --selector main --out after-settings-375.png
 ```
 
-- `--color-scheme dark` captures a theme row when the app follows the system setting; otherwise switch the theme with the app's own control in `--steps`.
-- `--steps steps.js` runs `async page => { ... }` after the page loads to reach the state to capture, such as an open menu or a validation error.
-- `--setup setup.js` signs in or prepares data out of view, then reloads the URL. `--full-page` captures the whole scrollable page.
-- **Design comparison:** export the design frame at its own width and screenshot the built screen at that width: `design-checkout-375.png`, `built-checkout-375.png`.
+- Run the same command on both sides with the corresponding URL and filename. Use `--color-scheme dark` for a dark theme row when the app follows system settings.
+- Use `--setup setup.js` for sign-in or test data. The script reloads the URL. Use `--steps steps.js` with `async page => { ... }` to reach the state and wait for visible content, such as the actual error message.
+- The default captures the viewport. Use `--selector` for one stable container with enough padding to keep labels, focus rings, and shadows. Use the viewport if a menu or tooltip extends beyond the container. Reserve `--full-page` for a change to the whole page.
+- Compare the pair at table width. Remove unrelated space, dismiss unrelated overlays, and check for clipping or scroll differences. Keep the images free of badges and captions. If text is too small, frame a smaller region or stack the images at full width.
+- For a design comparison, export the design frame and capture the built screen at its width.
 
 ## Videos
 
-`record-video.mjs` records the whole video in one run: a "Before" card, the journey on the target branch, an "After" card, the same journey on the head branch, and a badge naming the side throughout. Each card covers the page while the next app loads, so no loading screen shows.
+Show one matched journey, Before then After, under 60 seconds. A five-action comparison can take 35 to 40 seconds. Let short journeys finish sooner. Cut unrelated actions first.
 
-1. Start both versions at once: the target branch from its worktree on one port, the head branch on another. Give one URL the host `127.0.0.1` and the other `localhost`: the browser keeps cookies per host name, not per port, so this keeps the two sign-ins apart. The script loads each URL once before recording, so a dev server compiles before the camera runs.
-2. Write the journey, the steps a user takes, to a file such as `journey.js`:
+1. Start the versions on separate ports. For separate sign-ins, use different hosts such as `127.0.0.1` and `localhost`. Cookies can span ports. Both sides use the same page.
+2. Write `journey.js`. Wait for the result of each important action before giving the reviewer time to read it.
 
    ```js
-   async (page, { say, slowMotion }) => {
-     await say('Enter the email');
-     await page.getByRole('textbox', { name: 'Email' }).fill('reviewer@example.com');
-     await page.getByRole('button', { name: 'Continue' }).click();
-     await say('Pay with the saved card');
-     await page.getByRole('radio', { name: 'Visa ending 4242' }).check();
-     await page.getByRole('button', { name: 'Pay' }).click();
+   async (page, { say, showResult }) => {
+     await say('Choose a delivery date');
+     await page.getByRole('button', { name: 'Schedule' }).click();
+     await showResult(page.getByRole('dialog'));
+     await say('Confirm delivery', { at: 'top' });
+     await page.getByRole('button', { name: 'Confirm' }).click();
+     await showResult(page.getByRole('status').filter({ hasText: 'Scheduled' }), { final: true });
    }
    ```
 
-   - `page` is a Playwright page. Each action shows an animated cursor and waits for it, so the journey needs no pauses.
-   - `say(text)` shows a caption at the bottom until the next `say`; `say(null)` removes it. One short caption per step reads best. `say(text, { at: 'top' })` moves it up when it would cover a button the journey uses.
-   - Type test accounts and test data only; the video shows everything typed.
-   - Keep the original timing on both sides when recording a flicker, debounce, or other timing change. To hold a loading state for inspection, delay its request with `page.route` and `page.waitForTimeout` only if both versions still show the behavior you want to compare. State the delay in a caption and call `page.unroute` after the step. Both sides use the same page.
-3. Record:
+3. Record both sides in one run.
 
    ```bash
    node "<skill folder>/scripts/record-video.mjs" --journey journey.js \
-     --before-url http://127.0.0.1:3001/checkout --before-label main \
-     --after-url http://localhost:3000/checkout --after-label feat/FD-127-saved-cards \
-     --caption "Checkout with a saved card"
+     --before-url http://127.0.0.1:3001/delivery --after-url http://localhost:3000/delivery \
+     --ready 'button[name="schedule"]' --viewport 1280x900
    ```
 
-   The script writes `pr-video.webm` at 1280x720 and prints its path; `--out` and `--viewport` change both. When any step fails, it prints the error and writes no video: fix the journey and run it again.
+4. Watch `pr-video.webm` at PR width. Check the first frame, the cut, and both results. Repeat at a narrow viewport if the behavior changes there. Fix obscured controls, loading flashes, or rushed captions and record again.
 
-- `--setup setup.js` runs `async page => { ... }` under each card, out of view, for example to sign in with a test account; the script then reloads the recorded URL.
-- `--corner top-left`, `bottom-right`, or `bottom-left` moves the side badge when it covers something the reviewer must see. It starts top-right.
-- A flow that has no before gets only `--after-url` and `--after-label`.
-- When the two versions cannot run at the same time, for example because they share a database with different migrations, record each side alone into `before.webm` and `after.webm`.
+### Pacing and framing
 
-### Motion
+- `--setup setup.js` runs `async page => { ... }` just before each side, then reloads its URL. A neutral cover hides the switch to After. Keep setup short. For asynchronous pages, set `--ready` to a selector visible only when the starting state is ready on both sides.
+- The initial screen holds for 1.8 seconds. `--caption` puts a short line over that screen for 2.5 seconds instead. Skip title cards. Keep the optional `--before-label` and `--after-label` short. Move the badge with `--corner top-left`, `bottom-left`, or `bottom-right` if the default top right hides UI.
+- `say(text)` shows a bottom caption until the next `say` or `say(null)`. Use `{ at: 'top' }` to clear a control. Give each caption a few words and at least two seconds on screen. Let one caption span quick actions.
+- `showResult(locator)` waits for visibility and holds for 2.5 seconds. Mark the last result with `{ final: true }` for a single 3-second pause. If you omit the final call, end the journey as soon as the outcome appears. The recorder adds that pause automatically. Check for about 3 to 4 seconds of final reading time in playback.
+- The default is 1280×720. Set `--viewport` to fit the page or `--out` to name the WebM. For a new flow, supply only `--after-url`. When the versions cannot run together, record each separately with the same journey.
 
-For an animation or transition change, slow only the step that starts the motion. Move the cursor to the element first, then run the step inside `slowMotion`. It plays every CSS transition, CSS animation, and Web Animation at quarter speed, shows a "0.25× speed" chip, and returns to normal speed once the motion ends:
+### Motion and timing
+
+For flicker, debounce, double clicks, or any timing fix, use `--real-time`. It removes the animated pointer's input delay. Keep the original timing between the trigger and the outcome. Put reading time outside that interval. If the bug requires a slow connection, reproduce the same network conditions on both sides and disclose them in a caption. For a startup bug, trigger the navigation inside the journey. Remove any request route after the step.
+
+For a change to the motion itself, use `slowMotion` around just the trigger. It slows CSS transitions, CSS animations, and Web Animations. The badge shows the rate. Scripted frame updates keep their speed.
 
 ```js
 const open = page.getByRole('button', { name: 'Open filters' });
@@ -76,7 +76,7 @@ await open.hover();
 await slowMotion(() => open.click());
 ```
 
-`slowMotion(step, 0.5)` picks another rate. An animation that a script moves frame by frame keeps its speed. For the reduced-motion video, record the head branch alone with `--reduced-motion --caption "Reduced motion on"`.
+The default is quarter speed. Use `slowMotion(step, 0.5)` for half speed. For reduced motion, record the head alone with `--reduced-motion --caption "Reduced motion on"`.
 
 ### Format
 

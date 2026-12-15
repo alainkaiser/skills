@@ -1,13 +1,12 @@
 #!/usr/bin/env node
-// Takes one pull request screenshot with playwright-cli at a given viewport and color scheme.
-// --steps holds `async page => { ... }` that brings the page into the state to capture.
 import { existsSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { browserOption, browserUsage, checkBrowser, openSession, parseViewport, readFunction, usageError, warmUp } from "./playwright.mjs";
 
 const usage = `Usage: node screenshot.mjs --url <url> --out <file.png>
-  [--viewport <width>x<height>] [--color-scheme light|dark] [--setup <file>] [--steps <file>] [--full-page] ${browserUsage}
+  [--viewport <width>x<height>] [--color-scheme light|dark] [--setup <file>] [--steps <file>]
+  [--selector <container> | --full-page] ${browserUsage}
 Exit codes: 1 capture failed, 2 bad arguments, 3 a tool is missing (the message says which).`;
 
 const fail = (message) => usageError(usage, message);
@@ -22,6 +21,7 @@ try {
       "color-scheme": { type: "string", default: "light" },
       setup: { type: "string" },
       steps: { type: "string" },
+      selector: { type: "string" },
       "full-page": { type: "boolean", default: false },
       browser: browserOption,
       "install-browser": { type: "boolean", default: false },
@@ -33,6 +33,8 @@ try {
 
 if (!values.url) fail("--url is required.");
 if (!values.out?.endsWith(".png")) fail("--out is required and must end in .png.");
+if (values.selector !== undefined && !values.selector.trim()) fail("--selector cannot be empty.");
+if (values.selector && values["full-page"]) fail("Choose either --selector or --full-page.");
 if (values["color-scheme"] !== "light" && values["color-scheme"] !== "dark") fail("--color-scheme must be light or dark.");
 checkBrowser(usage, values.browser);
 const { width, height } = parseViewport(usage, values.viewport);
@@ -40,7 +42,7 @@ const setup = readFunction(usage, values.setup, "setup");
 const steps = readFunction(usage, values.steps, "steps");
 const out = resolve(values.out);
 
-const cfg = { url: values.url, out, width, height, colorScheme: values["color-scheme"], fullPage: values["full-page"] };
+const cfg = { url: values.url, out, width, height, colorScheme: values["color-scheme"], fullPage: values["full-page"], selector: values.selector };
 const code = `async page => {
   const cfg = ${JSON.stringify(cfg)};
   const setup = ${setup ? `(\n${setup}\n  )` : "null"};
@@ -53,8 +55,9 @@ const code = `async page => {
     await page.goto(cfg.url, { waitUntil: 'load', timeout: 60000 });
   }
   if (steps) await steps(page);
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: cfg.out, fullPage: cfg.fullPage, animations: 'disabled' });
+  const options = { path: cfg.out, animations: 'disabled', caret: 'hide', scale: 'css' };
+  if (cfg.selector) await page.locator(cfg.selector).screenshot(options);
+  else await page.screenshot({ ...options, fullPage: cfg.fullPage });
 }`;
 
 await warmUp([values.url]);
