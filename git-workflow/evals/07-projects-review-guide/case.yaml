@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: 07-projects-review-guide
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The pull request body keeps the screenshot-only shape of case 06, and a review guide published with gh pr-artifact under the name "Review guide" adds a code tour of both files without claiming checks that never ran.
